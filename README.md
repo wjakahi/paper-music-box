@@ -2,6 +2,8 @@
 
 A paper-tape music box in the browser. Punch holes in a scrolling paper strip and turn the crank. A synthesized steel comb plays whatever passes under it.
 
+**Try it:** https://wjakahi.github.io/paper-music-box/
+
 ## What it does
 
 - **Punch and patch:** click the paper to punch a hole and click a hole to patch it. Drag to punch a run of notes. Each row is one note from C3 to C6, diatonic only, like a real 22-note box.
