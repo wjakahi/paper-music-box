@@ -1,0 +1,1652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Music Box</title>
+<meta name="description" content="A paper-tape music box in the browser. Punch holes in a scrolling paper strip, turn the crank, and a synthesized steel comb plays your tune. Comes with public-domain carols and a composer that writes original melodies.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ---------- Design tokens ---------- */
+:root {
+  --ch-font-primary: "Merriweather Sans", Arial, sans-serif;
+  --ch-font-weight-light: 300;
+  --ch-font-weight-regular: 400;
+  --ch-font-weight-semibold: 600;
+  --ch-font-weight-bold: 700;
+  --ch-font-weight-extrabold: 800;
+
+  --ch-text-xs: 0.75rem;
+  --ch-text-sm: 0.875rem;
+  --ch-text-md: 1rem;
+  --ch-text-lg: 1.125rem;
+  --ch-text-xl: 1.25rem;
+  --ch-text-2xl: 1.5rem;
+
+  --ch-line-tight: 1.2;
+  --ch-line-normal: 1.5;
+  --ch-line-loose: 1.7;
+  --ch-font-numeric: lining-nums tabular-nums;
+
+  --ch-gold: #e6ae03;
+  --ch-blue: #005ae8;
+  --ch-navy: #002d97;
+  --ch-yellow: #f1e321;
+  --ch-sky: #39afff;
+  --ch-azure: #1d84f4;
+  --ch-bronze: #bf8e02;
+  --ch-cobalt: #003fc0;
+  --ch-midnight: #001d66;
+  --ch-lilac: #ea96ff;
+  --ch-fuchsia: #bf3fd9;
+  --ch-wine: #81008a;
+
+  --ch-color-background: #ffffff;
+  --ch-color-surface: #ffffff;
+  --ch-color-border: #e5e7eb;
+
+  --ch-color-text-primary: var(--ch-navy);
+  --ch-color-text-secondary: var(--ch-blue);
+  --ch-color-text-muted: var(--ch-midnight);
+
+  --ch-color-action-primary: var(--ch-blue);
+  --ch-color-action-primary-hover: var(--ch-navy);
+  --ch-color-action-secondary: var(--ch-gold);
+
+  --ch-color-success: var(--ch-sky);
+  --ch-color-warning: var(--ch-yellow);
+  --ch-color-error: var(--ch-wine);
+
+  --ch-space-1: 0.25rem;
+  --ch-space-2: 0.5rem;
+  --ch-space-3: 0.75rem;
+  --ch-space-4: 1rem;
+  --ch-space-5: 1.5rem;
+  --ch-space-6: 2rem;
+
+  --ch-radius-sm: 4px;
+  --ch-radius-md: 6px;
+  --ch-radius-lg: 8px;
+  --ch-border-width: 1px;
+
+  --ch-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --ch-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.08);
+
+  /* This page sits on a dark case, so text defaults to white. */
+  --page-text: var(--ch-color-surface);
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--ch-midnight);
+  color: var(--page-text);
+  font-family: var(--ch-font-primary);
+  font-weight: var(--ch-font-weight-regular);
+  font-size: var(--ch-text-md);
+  line-height: var(--ch-line-normal);
+  font-variant-numeric: var(--ch-font-numeric);
+}
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--ch-space-6) var(--ch-space-4) var(--ch-space-6);
+}
+
+h1 {
+  margin: 0;
+  font-size: var(--ch-text-2xl);
+  font-weight: var(--ch-font-weight-bold);
+  line-height: var(--ch-line-tight);
+}
+
+h1 .accent { color: var(--ch-gold); }
+
+.tagline {
+  margin: var(--ch-space-2) 0 var(--ch-space-5);
+  font-weight: var(--ch-font-weight-light);
+}
+
+h2 {
+  margin: 0 0 var(--ch-space-3);
+  font-size: var(--ch-text-sm);
+  font-weight: var(--ch-font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ch-gold);
+}
+
+/* ---------- The box ---------- */
+.box {
+  background: var(--ch-navy);
+  border: var(--ch-border-width) solid var(--ch-cobalt);
+  border-radius: var(--ch-radius-lg);
+  padding: var(--ch-space-4);
+}
+
+.stage canvas { display: block; width: 100%; }
+
+#tape {
+  border-radius: var(--ch-radius-md);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+#tape:focus-visible,
+#overview:focus-visible {
+  outline: 3px solid var(--ch-gold);
+  outline-offset: 2px;
+}
+
+#overview {
+  margin-top: var(--ch-space-3);
+  height: 40px;
+  border-radius: var(--ch-radius-sm);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.now {
+  margin: var(--ch-space-3) 0 0;
+  font-size: var(--ch-text-sm);
+  min-height: 1.5em;
+}
+
+.now strong { font-weight: var(--ch-font-weight-semibold); }
+
+.now .credit { font-weight: var(--ch-font-weight-light); }
+
+/* ---------- Controls ---------- */
+.controls {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ch-space-5);
+  align-items: center;
+  margin-top: var(--ch-space-5);
+}
+
+.crank-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ch-space-1);
+}
+
+#crank {
+  width: 112px;
+  height: 112px;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 50%;
+}
+
+#crank:active { cursor: grabbing; }
+
+#crank:focus-visible {
+  outline: 3px solid var(--ch-gold);
+  outline-offset: 3px;
+}
+
+.crank-label {
+  font-size: var(--ch-text-xs);
+  font-weight: var(--ch-font-weight-semibold);
+}
+
+.panel-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ch-space-3);
+}
+
+.panel-row + .panel-row { margin-top: var(--ch-space-4); }
+
+/* Buttons */
+button {
+  font-family: inherit;
+  font-size: var(--ch-text-sm);
+  font-weight: var(--ch-font-weight-semibold);
+  line-height: 1;
+  border-radius: var(--ch-radius-md);
+  padding: var(--ch-space-3) var(--ch-space-4);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--ch-gold);
+  outline-offset: 2px;
+}
+
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.btn-primary {
+  background: var(--ch-color-action-primary);
+  color: var(--ch-color-surface);
+  border: var(--ch-border-width) solid var(--ch-color-action-primary);
+  min-width: 96px;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--ch-midnight);
+  border-color: var(--ch-sky);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--ch-color-surface);
+  border: var(--ch-border-width) solid var(--ch-azure);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--ch-midnight);
+}
+
+.btn-secondary[aria-pressed="true"] {
+  border-color: var(--ch-gold);
+  color: var(--ch-gold);
+}
+
+/* Tempo and loop */
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--ch-space-2);
+  font-size: var(--ch-text-sm);
+  font-weight: var(--ch-font-weight-semibold);
+}
+
+.field output {
+  min-width: 5.5em;
+  font-weight: var(--ch-font-weight-regular);
+}
+
+input[type="range"] {
+  accent-color: var(--ch-gold);
+  width: 160px;
+}
+
+input[type="range"]:focus-visible,
+input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--ch-gold);
+  outline-offset: 2px;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--ch-gold);
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Tape library ---------- */
+.library {
+  margin-top: var(--ch-space-5);
+  padding-top: var(--ch-space-5);
+  border-top: var(--ch-border-width) solid var(--ch-cobalt);
+}
+
+.share-url {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: inherit;
+  font-size: var(--ch-text-xs);
+  padding: var(--ch-space-2);
+  border-radius: var(--ch-radius-sm);
+  border: var(--ch-border-width) solid var(--ch-azure);
+  background: var(--ch-midnight);
+  color: var(--ch-color-surface);
+}
+
+.share-url:focus-visible {
+  outline: 3px solid var(--ch-gold);
+  outline-offset: 2px;
+}
+
+.status {
+  font-size: var(--ch-text-sm);
+  min-height: 1.5em;
+  margin: var(--ch-space-2) 0 0;
+}
+
+.status.is-error { color: var(--ch-lilac); }
+
+/* ---------- Help ---------- */
+.help {
+  margin-top: var(--ch-space-5);
+  font-size: var(--ch-text-sm);
+  line-height: var(--ch-line-loose);
+  font-weight: var(--ch-font-weight-light);
+}
+
+.help ul { margin: 0; padding-left: var(--ch-space-5); }
+
+.help strong { font-weight: var(--ch-font-weight-semibold); }
+
+kbd {
+  font-family: inherit;
+  font-size: var(--ch-text-xs);
+  font-weight: var(--ch-font-weight-semibold);
+  border: var(--ch-border-width) solid var(--ch-azure);
+  border-radius: var(--ch-radius-sm);
+  padding: 0 var(--ch-space-1);
+}
+
+@media (max-width: 640px) {
+  .page { padding-top: var(--ch-space-5); }
+  .box { padding: var(--ch-space-3); }
+  .controls { grid-template-columns: 1fr; justify-items: center; }
+  .transport { justify-content: center; }
+  input[type="range"] { width: 120px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Paper <span class="accent">Music Box</span></h1>
+    <p class="tagline">Punch holes in the paper, then turn the crank.</p>
+  </header>
+
+  <main class="box">
+    <section class="stage" aria-label="Paper tape">
+      <canvas id="tape" tabindex="0" aria-label="Paper tape. Click to punch or patch a hole. With the tape focused, arrow keys move the cursor and Enter punches."></canvas>
+      <canvas id="overview" tabindex="0" aria-label="Whole tape. Click or drag to move the tape; left and right arrow keys also move it."></canvas>
+      <p class="now" id="now" aria-live="polite"></p>
+    </section>
+
+    <section class="controls">
+      <div class="crank-wrap">
+        <svg id="crank" viewBox="0 0 120 120" tabindex="0" role="button"
+             aria-label="Crank. Drag it clockwise to play at your own speed, or press the right arrow key to turn it a notch.">
+          <circle cx="60" cy="60" r="56" fill="var(--ch-midnight)" stroke="var(--ch-bronze)" stroke-width="3"/>
+          <circle cx="60" cy="60" r="42" fill="none" stroke="var(--ch-cobalt)" stroke-width="1"/>
+          <g id="crank-arm">
+            <line x1="60" y1="60" x2="60" y2="16" stroke="var(--ch-gold)" stroke-width="9" stroke-linecap="round"/>
+            <circle cx="60" cy="16" r="10" fill="var(--ch-gold)" stroke="var(--ch-bronze)" stroke-width="2"/>
+          </g>
+          <circle cx="60" cy="60" r="9" fill="var(--ch-bronze)"/>
+        </svg>
+        <span class="crank-label">Turn the crank</span>
+      </div>
+
+      <div>
+        <div class="panel-row transport">
+          <button id="play" class="btn-primary" type="button">Play</button>
+          <button id="rewind" class="btn-secondary" type="button">Back to start</button>
+          <label class="field">
+            <input id="loop" type="checkbox"> Loop
+          </label>
+        </div>
+        <div class="panel-row transport">
+          <label class="field" for="tempo">Tempo</label>
+          <input id="tempo" type="range" min="60" max="200" step="1" value="120" aria-describedby="tempo-out">
+          <output id="tempo-out" for="tempo" class="field">120 bpm</output>
+        </div>
+      </div>
+    </section>
+
+    <section class="library" aria-labelledby="library-title">
+      <h2 id="library-title">Tapes</h2>
+      <div class="panel-row" id="tune-buttons"></div>
+      <div class="panel-row">
+        <button id="compose" class="btn-primary" type="button">Compose a tune</button>
+        <button id="blank" class="btn-secondary" type="button">Blank tape</button>
+        <button id="share" class="btn-secondary" type="button">Copy link to this tape</button>
+      </div>
+      <div class="panel-row" id="share-row" hidden>
+        <label for="share-url" class="field">Link</label>
+        <input id="share-url" class="share-url" type="text" readonly>
+      </div>
+      <p class="status" id="status" role="status"></p>
+    </section>
+  </main>
+
+  <section class="help" aria-label="How to use">
+    <ul>
+      <li><strong>Punch:</strong> click the paper to punch a hole; click a hole to patch it. Drag to punch several.</li>
+      <li><strong>Move the tape:</strong> scroll over it, or click and drag the strip map underneath.</li>
+      <li><strong>Play:</strong> turn the crank clockwise at your own speed, or press <kbd>Space</kbd> to play and stop.</li>
+      <li>Holes sound as they pass the gold comb. Each row is one note, from C3 at the bottom to C6 at the top, with no sharps or flats, like a real 22-note box.</li>
+    </ul>
+  </section>
+</div>
+
+<script src="music.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  if (!window.MusicBox) {
+    document.getElementById('status').textContent =
+      'music.js did not load. Keep it in the same folder as this page.';
+    return;
+  }
+
+  const M = window.MusicBox;
+
+  /* =========================================================
+   * Constants
+   * ========================================================= */
+
+  const LEAD_IN = -2;          // where "Back to start" puts the tape
+  const MIN_POSITION = -6;     // how far back the tape can go
+  const BLANK_LENGTH = 64;     // columns of paper drawn for an empty tape
+  const SCHEDULE_AHEAD = 0.12; // seconds of notes scheduled in advance
+  const COLUMNS_PER_TURN = 8;  // one crank turn moves the tape one 4/4 bar
+  const STORAGE_KEY = 'paper-music-box:v1';
+
+  /* =========================================================
+   * Elements
+   * ========================================================= */
+
+  const tapeCanvas = document.getElementById('tape');
+  const overviewCanvas = document.getElementById('overview');
+  const crankSvg = document.getElementById('crank');
+  const crankArm = document.getElementById('crank-arm');
+  const playButton = document.getElementById('play');
+  const rewindButton = document.getElementById('rewind');
+  const loopBox = document.getElementById('loop');
+  const tempoInput = document.getElementById('tempo');
+  const tempoOut = document.getElementById('tempo-out');
+  const tuneButtons = document.getElementById('tune-buttons');
+  const composeButton = document.getElementById('compose');
+  const blankButton = document.getElementById('blank');
+  const shareButton = document.getElementById('share');
+  const shareRow = document.getElementById('share-row');
+  const shareUrl = document.getElementById('share-url');
+  const nowLine = document.getElementById('now');
+  const statusLine = document.getElementById('status');
+
+  /* =========================================================
+   * Colours, read from the CSS tokens so they stay in one place
+   * ========================================================= */
+
+  const css = getComputedStyle(document.documentElement);
+  function token(name) {
+    return css.getPropertyValue(name).trim();
+  }
+  const COLOR = {
+    paper: token('--ch-color-surface'),
+    line: token('--ch-color-border'),
+    sky: token('--ch-sky'),
+    hole: token('--ch-midnight'),
+    caseDark: token('--ch-midnight'),
+    caseMid: token('--ch-navy'),
+    cobalt: token('--ch-cobalt'),
+    gold: token('--ch-gold'),
+    bronze: token('--ch-bronze'),
+    blue: token('--ch-blue'),
+    text: token('--ch-color-surface')
+  };
+
+  /** "#rrggbb" plus an opacity, as an rgba() string. */
+  function withAlpha(hex, alpha) {
+    const value = hex.replace('#', '');
+    const r = parseInt(value.slice(0, 2), 16);
+    const g = parseInt(value.slice(2, 4), 16);
+    const b = parseInt(value.slice(4, 6), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
+
+  /* =========================================================
+   * State
+   * ========================================================= */
+
+  const state = {
+    tape: M.blankTape(BLANK_LENGTH),
+    title: '',
+    credit: '',
+    barLength: 8,
+    position: LEAD_IN,
+    tempo: 120,
+    loop: false,
+    playing: false,
+    edited: false
+  };
+
+  /** One past the last column with a hole, plus room for the last note to ring. */
+  function endPosition() {
+    let last = -1;
+    for (let col = state.tape.length - 1; col >= 0; col--) {
+      if (state.tape[col].length > 0) {
+        last = col;
+        break;
+      }
+    }
+    if (last === -1) {
+      return BLANK_LENGTH;
+    }
+    return last + 4;
+  }
+
+  function columnsPerSecond() {
+    // Tempo is in quarter notes per minute; one column is an eighth note.
+    return (state.tempo / 60) * 2;
+  }
+
+  /* =========================================================
+   * Sound: a small steel comb, built from decaying partials
+   * ========================================================= */
+
+  const audio = {
+    ctx: null,
+    input: null,     // where every note connects
+    noise: null,     // shared noise buffer for the pluck click
+    voices: {}       // row -> { damper, endTime }, so a re-plucked tine is stopped first
+  };
+
+  /** Make an impulse response for a small, warm room. */
+  function makeImpulse(ctx, seconds) {
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let channel = 0; channel < 2; channel++) {
+      const data = buffer.getChannelData(channel);
+      let smooth = 0;
+      for (let i = 0; i < length; i++) {
+        const fade = Math.pow(1 - i / length, 3);
+        const white = Math.random() * 2 - 1;
+        smooth = smooth * 0.6 + white * 0.4; // soften the highs a little
+        data[i] = smooth * fade;
+      }
+    }
+    return buffer;
+  }
+
+  /** Create the audio graph. Must run inside a user gesture. Returns false if audio is unavailable. */
+  function ensureAudio() {
+    if (audio.ctx) {
+      if (audio.ctx.state === 'suspended') {
+        audio.ctx.resume().catch(function () { /* resumed on the next gesture */ });
+      }
+      return true;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      showStatus('This browser cannot play sound, but you can still punch tapes.', true);
+      return false;
+    }
+    try {
+      const ctx = new AudioContextClass();
+
+      // The wooden case: a little body around 220 Hz, softened highs.
+      const body = ctx.createBiquadFilter();
+      body.type = 'peaking';
+      body.frequency.value = 220;
+      body.Q.value = 1.2;
+      body.gain.value = 4;
+
+      const soften = ctx.createBiquadFilter();
+      soften.type = 'highshelf';
+      soften.frequency.value = 6000;
+      soften.gain.value = -4;
+
+      const dry = ctx.createGain();
+      dry.gain.value = 0.8;
+      const reverb = ctx.createConvolver();
+      reverb.buffer = makeImpulse(ctx, 2.2);
+      const wet = ctx.createGain();
+      wet.gain.value = 0.28;
+
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -12;
+      limiter.ratio.value = 6;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.2;
+
+      const master = ctx.createGain();
+      master.gain.value = 0.9;
+
+      body.connect(soften);
+      soften.connect(dry);
+      soften.connect(reverb);
+      reverb.connect(wet);
+      dry.connect(limiter);
+      wet.connect(limiter);
+      limiter.connect(master);
+      master.connect(ctx.destination);
+
+      const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate);
+      const noiseData = noise.getChannelData(0);
+      for (let i = 0; i < noiseData.length; i++) {
+        noiseData[i] = Math.random() * 2 - 1;
+      }
+
+      audio.ctx = ctx;
+      audio.input = body;
+      audio.noise = noise;
+      return true;
+    } catch (error) {
+      showStatus('Sound could not start: ' + error.message, true);
+      return false;
+    }
+  }
+
+  /*
+   * A comb tine is a little steel bar, so its overtones are not whole
+   * multiples of the note. Each entry is [frequency ratio, loudness,
+   * how long it rings compared with the fundamental].
+   */
+  const PARTIALS = [
+    [1, 1.0, 1.0],
+    [2.0, 0.10, 0.35],
+    [5.4, 0.16, 0.12],
+    [10.9, 0.05, 0.06]
+  ];
+
+  /** Play one tine at an audio-clock time. */
+  function pluck(row, when) {
+    if (!audio.ctx) {
+      return;
+    }
+    const ctx = audio.ctx;
+    const freq = M.COMB[row].freq;
+    // Low tines are longer and ring longer.
+    const ringTime = 2.6 * Math.pow(130 / freq, 0.4);
+    const loudness = 0.32 * Math.pow(440 / freq, 0.12);
+
+    // If this tine is still ringing, the next pin stops it first.
+    const previous = audio.voices[row];
+    if (previous && previous.endTime > when) {
+      previous.damper.gain.setTargetAtTime(0, when, 0.012);
+    }
+
+    const damper = ctx.createGain();
+    damper.gain.value = 1;
+    damper.connect(audio.input);
+
+    const endTime = when + ringTime + 0.2;
+
+    for (const partial of PARTIALS) {
+      const partialFreq = freq * partial[0];
+      if (partialFreq > 15000) {
+        continue;
+      }
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = partialFreq;
+      const gain = ctx.createGain();
+      const peak = loudness * partial[1];
+      const decay = Math.max(ringTime * partial[2], 0.03);
+      gain.gain.setValueAtTime(0, when);
+      gain.gain.linearRampToValueAtTime(peak, when + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.002 + decay);
+      osc.connect(gain);
+      gain.connect(damper);
+      osc.start(when);
+      osc.stop(when + decay + 0.05);
+    }
+
+    // The tiny metallic tick of the pin catching the tine.
+    const click = ctx.createBufferSource();
+    click.buffer = audio.noise;
+    const clickFilter = ctx.createBiquadFilter();
+    clickFilter.type = 'bandpass';
+    clickFilter.frequency.value = Math.min(freq * 4, 9000);
+    clickFilter.Q.value = 2;
+    const clickGain = ctx.createGain();
+    clickGain.gain.setValueAtTime(loudness * 0.25, when);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, when + 0.02);
+    click.connect(clickFilter);
+    clickFilter.connect(clickGain);
+    clickGain.connect(damper);
+    click.start(when);
+    click.stop(when + 0.03);
+
+    audio.voices[row] = { damper: damper, endTime: endTime };
+
+    // Wiggle the tine on screen when the sound actually starts.
+    const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
+    setTimeout(function () {
+      tineStruck[row] = performance.now();
+    }, delayMs);
+  }
+
+  /* =========================================================
+   * Playback with the Play button
+   * ========================================================= */
+
+  /*
+   * While playing, position is a straight line in audio-clock time:
+   *   position(t) = anchor.position + (t - anchor.time) * columnsPerSecond
+   * When the tape loops, a new anchor starts at the loop time and the
+   * old one is kept until then so the picture stays smooth.
+   */
+  const play = {
+    anchor: null,
+    previousAnchor: null,
+    nextColumn: 0,
+    stopTime: null,
+    timer: null
+  };
+
+  function positionAt(time) {
+    let anchor = play.anchor;
+    if (time < anchor.time && play.previousAnchor) {
+      anchor = play.previousAnchor;
+    }
+    return anchor.position + (time - anchor.time) * anchor.rate;
+  }
+
+  function timeAtPosition(position) {
+    return play.anchor.time + (position - play.anchor.position) / play.anchor.rate;
+  }
+
+  function setAnchor(time, position) {
+    play.previousAnchor = play.anchor;
+    play.anchor = { time: time, position: position, rate: columnsPerSecond() };
+  }
+
+  /** Schedule every note that will pass the comb in the next moment. */
+  function scheduleNotes() {
+    if (!state.playing) {
+      return;
+    }
+    const ctx = audio.ctx;
+    const horizon = positionAt(ctx.currentTime + SCHEDULE_AHEAD);
+    const end = endPosition();
+
+    while (play.stopTime === null && play.nextColumn <= horizon) {
+      if (play.nextColumn > end) {
+        const endTime = timeAtPosition(end);
+        if (state.loop) {
+          setAnchor(endTime, LEAD_IN);
+          play.nextColumn = Math.floor(LEAD_IN) + 1;
+          continue;
+        }
+        play.stopTime = endTime;
+        break;
+      }
+      const col = play.nextColumn;
+      if (col >= 0 && col < state.tape.length) {
+        const when = timeAtPosition(col);
+        for (const row of state.tape[col]) {
+          pluck(row, Math.max(when, ctx.currentTime));
+        }
+      }
+      play.nextColumn += 1;
+    }
+  }
+
+  function startPlaying() {
+    if (state.playing) {
+      return;
+    }
+    if (!ensureAudio()) {
+      return;
+    }
+    if (state.position >= endPosition()) {
+      state.position = LEAD_IN;
+    }
+    state.playing = true;
+    play.anchor = null;
+    play.previousAnchor = null;
+    setAnchor(audio.ctx.currentTime + 0.05, state.position);
+    play.previousAnchor = null;
+    play.nextColumn = Math.floor(state.position) + 1;
+    play.stopTime = null;
+    play.timer = setInterval(scheduleNotes, 25);
+    scheduleNotes();
+    updatePlayButton();
+  }
+
+  function stopPlaying() {
+    if (!state.playing) {
+      return;
+    }
+    if (audio.ctx) {
+      state.position = Math.min(positionAt(audio.ctx.currentTime), endPosition());
+    }
+    state.playing = false;
+    clearInterval(play.timer);
+    play.timer = null;
+    updatePlayButton();
+    saveToStorage();
+  }
+
+  /** Move the tape, keeping playback in step if it is running. */
+  function setPosition(position) {
+    const clamped = Math.max(MIN_POSITION, position);
+    state.position = clamped;
+    if (state.playing) {
+      setAnchor(audio.ctx.currentTime, clamped);
+      play.previousAnchor = null;
+      play.nextColumn = Math.floor(clamped) + 1;
+      play.stopTime = null;
+    }
+  }
+
+  function setTempo(bpm) {
+    state.tempo = bpm;
+    tempoInput.value = String(bpm);
+    tempoOut.textContent = bpm + ' bpm';
+    if (state.playing) {
+      // Restart the straight line from here at the new speed.
+      const now = audio.ctx.currentTime;
+      const position = positionAt(now);
+      setAnchor(now, position);
+      play.previousAnchor = null;
+    }
+  }
+
+  function updatePlayButton() {
+    playButton.textContent = state.playing ? 'Stop' : 'Play';
+    playButton.setAttribute('aria-label', state.playing ? 'Stop the music box' : 'Play the music box');
+  }
+
+  /* =========================================================
+   * Turning the crank by hand
+   * ========================================================= */
+
+  /** Advance the tape by hand, sounding every hole that passes the comb. */
+  function turnBy(columns) {
+    if (state.playing) {
+      stopPlaying();
+    }
+    const from = state.position;
+    const to = Math.max(MIN_POSITION, from + columns);
+
+    if (to > from && ensureAudio()) {
+      const firstColumn = Math.floor(from) + 1;
+      const lastColumn = Math.floor(to);
+      // A very fast spin would sound like a smear; cap it.
+      const limit = Math.min(lastColumn, firstColumn + 24);
+      for (let col = firstColumn; col <= limit; col++) {
+        if (col >= 0 && col < state.tape.length) {
+          for (const row of state.tape[col]) {
+            pluck(row, audio.ctx.currentTime);
+          }
+        }
+      }
+    }
+    state.position = to;
+  }
+
+  const crankDrag = { active: false, lastAngle: 0 };
+
+  function pointerAngle(event) {
+    const box = crankSvg.getBoundingClientRect();
+    const dx = event.clientX - (box.left + box.width / 2);
+    const dy = event.clientY - (box.top + box.height / 2);
+    return Math.atan2(dy, dx);
+  }
+
+  crankSvg.addEventListener('pointerdown', function (event) {
+    event.preventDefault();
+    ensureAudio();
+    crankDrag.active = true;
+    crankDrag.lastAngle = pointerAngle(event);
+    crankSvg.setPointerCapture(event.pointerId);
+    if (state.playing) {
+      stopPlaying();
+    }
+  });
+
+  crankSvg.addEventListener('pointermove', function (event) {
+    if (!crankDrag.active) {
+      return;
+    }
+    const angle = pointerAngle(event);
+    let delta = angle - crankDrag.lastAngle;
+    // Take the short way around the circle.
+    if (delta > Math.PI) {
+      delta -= 2 * Math.PI;
+    } else if (delta < -Math.PI) {
+      delta += 2 * Math.PI;
+    }
+    crankDrag.lastAngle = angle;
+    turnBy((delta / (2 * Math.PI)) * COLUMNS_PER_TURN);
+  });
+
+  function endCrankDrag() {
+    if (crankDrag.active) {
+      crankDrag.active = false;
+      saveToStorage();
+    }
+  }
+  crankSvg.addEventListener('pointerup', endCrankDrag);
+  crankSvg.addEventListener('pointercancel', endCrankDrag);
+
+  crankSvg.addEventListener('keydown', function (event) {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      turnBy(1);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      turnBy(-1);
+    }
+  });
+
+  /* =========================================================
+   * Drawing the tape
+   * ========================================================= */
+
+  // Sizes in CSS pixels; set by layout().
+  const layoutInfo = {
+    width: 0,
+    height: 0,
+    labelWidth: 44,
+    combX: 0,
+    colWidth: 22,
+    rowHeight: 16,
+    top: 18
+  };
+
+  const tineStruck = new Array(M.ROWS).fill(-Infinity);
+  const hover = { col: null, row: null };
+  const cursor = { col: 0, row: M.rowOf('C5'), visible: false };
+
+  function layout() {
+    const narrow = tapeCanvas.clientWidth < 600;
+    layoutInfo.rowHeight = narrow ? 13 : 16;
+    layoutInfo.colWidth = narrow ? 18 : 22;
+    layoutInfo.labelWidth = narrow ? 34 : 44;
+    layoutInfo.top = narrow ? 14 : 18;
+    layoutInfo.width = tapeCanvas.clientWidth;
+    layoutInfo.height = layoutInfo.top * 2 + M.ROWS * layoutInfo.rowHeight;
+    // The comb sits a little in from the left so you can see what just played.
+    layoutInfo.combX = layoutInfo.labelWidth + Math.max(70, Math.round(layoutInfo.width * 0.22));
+
+    const ratio = window.devicePixelRatio || 1;
+    tapeCanvas.style.height = layoutInfo.height + 'px';
+    tapeCanvas.width = Math.round(layoutInfo.width * ratio);
+    tapeCanvas.height = Math.round(layoutInfo.height * ratio);
+
+    overviewCanvas.width = Math.round(overviewCanvas.clientWidth * ratio);
+    overviewCanvas.height = Math.round(overviewCanvas.clientHeight * ratio);
+  }
+
+  /** Screen x of the centre of a column. */
+  function columnX(col) {
+    return layoutInfo.combX + (col - state.position) * layoutInfo.colWidth;
+  }
+
+  /** Screen y of the centre of a row (row 0 is at the bottom). */
+  function rowY(row) {
+    return layoutInfo.top + (M.ROWS - 1 - row + 0.5) * layoutInfo.rowHeight;
+  }
+
+  /** The cell under a point, or null if the point is not on the paper. */
+  function cellAt(x, y) {
+    if (x < layoutInfo.labelWidth) {
+      return null;
+    }
+    const col = Math.round(state.position + (x - layoutInfo.combX) / layoutInfo.colWidth);
+    const rowFromTop = Math.floor((y - layoutInfo.top) / layoutInfo.rowHeight);
+    const row = M.ROWS - 1 - rowFromTop;
+    if (col < 0 || row < 0 || row >= M.ROWS) {
+      return null;
+    }
+    return { col: col, row: row };
+  }
+
+  function roundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawTape(now) {
+    const ctx = tapeCanvas.getContext('2d');
+    const ratio = window.devicePixelRatio || 1;
+    const L = layoutInfo;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    // The case behind the paper.
+    ctx.fillStyle = COLOR.caseDark;
+    ctx.fillRect(0, 0, L.width, L.height);
+
+    // Visible column range.
+    const firstCol = Math.max(0, Math.floor(state.position + (L.labelWidth - L.combX) / L.colWidth) - 1);
+    const lastCol = Math.ceil(state.position + (L.width - L.combX) / L.colWidth) + 1;
+
+    // The paper starts half a column before column 0.
+    const paperLeft = Math.max(L.labelWidth, columnX(0) - L.colWidth / 2);
+    const paperTop = L.top - 8;
+    const paperHeight = M.ROWS * L.rowHeight + 16;
+    if (paperLeft < L.width) {
+      ctx.fillStyle = COLOR.paper;
+      ctx.fillRect(paperLeft, paperTop, L.width - paperLeft, paperHeight);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(paperLeft, paperTop, L.width - paperLeft, paperHeight);
+    ctx.clip();
+
+    // Row guides: one per note, with the Cs picked out.
+    for (let row = 0; row < M.ROWS; row++) {
+      const y = Math.round(rowY(row)) + 0.5;
+      ctx.strokeStyle = M.COMB[row].letter === 'C' ? COLOR.sky : COLOR.line;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(paperLeft, y);
+      ctx.lineTo(L.width, y);
+      ctx.stroke();
+    }
+
+    // Beat lines every quarter note and stronger bar lines.
+    for (let col = firstCol; col <= lastCol; col++) {
+      const isBar = col % state.barLength === 0;
+      const isBeat = col % 2 === 0;
+      if (!isBeat && !isBar) {
+        continue;
+      }
+      const x = Math.round(columnX(col)) + 0.5;
+      ctx.strokeStyle = isBar ? COLOR.sky : COLOR.line;
+      ctx.lineWidth = isBar ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x, paperTop);
+      ctx.lineTo(x, paperTop + paperHeight);
+      ctx.stroke();
+    }
+
+    // Holes.
+    const holeW = L.colWidth * 0.58;
+    const holeH = L.rowHeight * 0.62;
+    ctx.fillStyle = COLOR.hole;
+    for (let col = firstCol; col <= Math.min(lastCol, state.tape.length - 1); col++) {
+      const x = columnX(col);
+      for (const row of state.tape[col]) {
+        roundedRect(ctx, x - holeW / 2, rowY(row) - holeH / 2, holeW, holeH, Math.min(holeW, holeH) / 2);
+        ctx.fill();
+      }
+    }
+
+    // Tape that has already played is shaded.
+    if (L.combX > paperLeft) {
+      ctx.fillStyle = withAlpha(COLOR.caseMid, 0.12);
+      ctx.fillRect(paperLeft, paperTop, L.combX - paperLeft, paperHeight);
+    }
+
+    // The end of the tune.
+    const endX = columnX(endPosition());
+    if (endX > L.combX && endX < L.width) {
+      ctx.strokeStyle = COLOR.bronze;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(endX, paperTop);
+      ctx.lineTo(endX, paperTop + paperHeight);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Hover and keyboard cursor.
+    function outlineCell(col, row) {
+      const x = columnX(col);
+      const y = rowY(row);
+      ctx.strokeStyle = COLOR.blue;
+      ctx.lineWidth = 2;
+      roundedRect(ctx, x - L.colWidth / 2 + 1, y - L.rowHeight / 2 + 1, L.colWidth - 2, L.rowHeight - 2, 3);
+      ctx.stroke();
+    }
+    if (hover.col !== null) {
+      outlineCell(hover.col, hover.row);
+    }
+    if (cursor.visible) {
+      outlineCell(cursor.col, cursor.row);
+    }
+
+    ctx.restore();
+
+    // The comb: a brass bar with one tine per row, reaching over the paper.
+    const tineLength = 18;
+    for (let row = 0; row < M.ROWS; row++) {
+      const age = (now - tineStruck[row]) / 1000;
+      let wiggle = 0;
+      if (age >= 0 && age < 0.6) {
+        wiggle = Math.sin(age * 70) * Math.exp(-age * 7) * 2.5;
+      }
+      const y = rowY(row) + wiggle;
+      const struck = age >= 0 && age < 0.25;
+      ctx.strokeStyle = struck ? COLOR.gold : COLOR.bronze;
+      ctx.lineWidth = struck ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(L.combX - tineLength, rowY(row));
+      ctx.lineTo(L.combX, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = COLOR.gold;
+    ctx.fillRect(L.combX - tineLength - 6, paperTop - 4, 6, paperHeight + 8);
+
+    // Note names down the left side.
+    ctx.fillStyle = COLOR.caseDark;
+    ctx.fillRect(0, 0, L.labelWidth, L.height);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let row = 0; row < M.ROWS; row++) {
+      const note = M.COMB[row];
+      const isC = note.letter === 'C';
+      const age = (now - tineStruck[row]) / 1000;
+      const lit = age >= 0 && age < 0.25;
+      const isHoverRow = hover.row === row;
+      ctx.font = (isC || lit || isHoverRow ? '700 ' : '400 ') +
+        (L.rowHeight <= 13 ? '9px ' : '11px ') + token('--ch-font-primary');
+      ctx.fillStyle = lit || isC ? COLOR.gold : COLOR.text;
+      ctx.fillText(note.name, L.labelWidth - 8, rowY(row) + 0.5);
+    }
+  }
+
+  function overviewSpan() {
+    return Math.max(endPosition(), BLANK_LENGTH) + 8;
+  }
+
+  function drawOverview() {
+    const ctx = overviewCanvas.getContext('2d');
+    const ratio = window.devicePixelRatio || 1;
+    const width = overviewCanvas.clientWidth;
+    const height = overviewCanvas.clientHeight;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    ctx.fillStyle = COLOR.paper;
+    ctx.fillRect(0, 0, width, height);
+
+    const span = overviewSpan();
+    const scale = width / span;
+    const rowScale = (height - 6) / M.ROWS;
+
+    ctx.fillStyle = COLOR.hole;
+    for (let col = 0; col < state.tape.length; col++) {
+      for (const row of state.tape[col]) {
+        ctx.fillRect(col * scale, 3 + (M.ROWS - 1 - row) * rowScale, Math.max(1.5, scale * 0.7), Math.max(1.5, rowScale * 0.7));
+      }
+    }
+
+    // The part of the tape you can see above.
+    const L = layoutInfo;
+    const viewStart = state.position + (L.labelWidth - L.combX) / L.colWidth;
+    const viewEnd = state.position + (L.width - L.combX) / L.colWidth;
+    ctx.fillStyle = withAlpha(COLOR.sky, 0.18);
+    ctx.fillRect(viewStart * scale, 0, (viewEnd - viewStart) * scale, height);
+    ctx.strokeStyle = COLOR.blue;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(viewStart * scale + 0.75, 0.75, (viewEnd - viewStart) * scale - 1.5, height - 1.5);
+
+    // Where the comb is.
+    ctx.fillStyle = COLOR.bronze;
+    ctx.fillRect(state.position * scale - 1, 0, 2, height);
+  }
+
+  function drawCrank() {
+    const degrees = (state.position / COLUMNS_PER_TURN) * 360;
+    crankArm.setAttribute('transform', 'rotate(' + degrees.toFixed(2) + ' 60 60)');
+  }
+
+  function frame(now) {
+    if (state.playing && audio.ctx) {
+      if (play.stopTime !== null && audio.ctx.currentTime >= play.stopTime) {
+        state.position = endPosition();
+        stopPlaying();
+      } else {
+        state.position = positionAt(audio.ctx.currentTime);
+      }
+    }
+    drawTape(now);
+    drawOverview();
+    drawCrank();
+    requestAnimationFrame(frame);
+  }
+
+  /* =========================================================
+   * Punching holes
+   * ========================================================= */
+
+  const paint = { active: false, mode: 'punch', lastKey: '' };
+
+  function canvasPoint(event) {
+    const box = tapeCanvas.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
+  function applyPaint(cell, preview) {
+    const key = cell.col + ':' + cell.row;
+    if (key === paint.lastKey) {
+      return;
+    }
+    paint.lastKey = key;
+    if (paint.mode === 'punch') {
+      if (!M.hasHole(state.tape, cell.col, cell.row)) {
+        M.punch(state.tape, cell.col, cell.row);
+        if (preview && audio.ctx) {
+          pluck(cell.row, audio.ctx.currentTime);
+        }
+      }
+    } else {
+      M.unpunch(state.tape, cell.col, cell.row);
+    }
+    markEdited();
+  }
+
+  tapeCanvas.addEventListener('pointerdown', function (event) {
+    const point = canvasPoint(event);
+    const cell = cellAt(point.x, point.y);
+    if (!cell) {
+      return;
+    }
+    event.preventDefault();
+    ensureAudio();
+    tapeCanvas.focus({ preventScroll: true });
+    cursor.visible = false;
+    paint.active = true;
+    paint.lastKey = '';
+    paint.mode = M.hasHole(state.tape, cell.col, cell.row) ? 'patch' : 'punch';
+    tapeCanvas.setPointerCapture(event.pointerId);
+    applyPaint(cell, true);
+  });
+
+  tapeCanvas.addEventListener('pointermove', function (event) {
+    const point = canvasPoint(event);
+    const cell = cellAt(point.x, point.y);
+    if (cell) {
+      hover.col = cell.col;
+      hover.row = cell.row;
+    } else {
+      hover.col = null;
+      hover.row = null;
+    }
+    if (paint.active && cell) {
+      applyPaint(cell, true);
+    }
+  });
+
+  function endPaint() {
+    if (paint.active) {
+      paint.active = false;
+      saveToStorage();
+    }
+  }
+  tapeCanvas.addEventListener('pointerup', endPaint);
+  tapeCanvas.addEventListener('pointercancel', endPaint);
+  tapeCanvas.addEventListener('pointerleave', function () {
+    hover.col = null;
+    hover.row = null;
+  });
+
+  // Scrolling over the tape moves it under the comb.
+  tapeCanvas.addEventListener('wheel', function (event) {
+    const amount = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (amount === 0) {
+      return;
+    }
+    event.preventDefault();
+    const pixels = event.deltaMode === 1 ? amount * 16 : amount;
+    setPosition(state.position + pixels / layoutInfo.colWidth);
+  }, { passive: false });
+
+  // Keyboard punching on the tape.
+  tapeCanvas.addEventListener('focus', function () {
+    cursor.visible = true;
+    if (cursor.col < state.position) {
+      cursor.col = Math.max(0, Math.ceil(state.position));
+    }
+  });
+  tapeCanvas.addEventListener('blur', function () {
+    cursor.visible = false;
+  });
+
+  tapeCanvas.addEventListener('keydown', function (event) {
+    let handled = true;
+    if (event.key === 'ArrowLeft') {
+      cursor.col = Math.max(0, cursor.col - 1);
+    } else if (event.key === 'ArrowRight') {
+      cursor.col += 1;
+    } else if (event.key === 'ArrowUp') {
+      cursor.row = Math.min(M.ROWS - 1, cursor.row + 1);
+    } else if (event.key === 'ArrowDown') {
+      cursor.row = Math.max(0, cursor.row - 1);
+    } else if (event.key === 'Enter') {
+      ensureAudio();
+      if (M.hasHole(state.tape, cursor.col, cursor.row)) {
+        M.unpunch(state.tape, cursor.col, cursor.row);
+        showStatus('Patched ' + M.COMB[cursor.row].name + ' at column ' + (cursor.col + 1) + '.');
+      } else {
+        M.punch(state.tape, cursor.col, cursor.row);
+        if (audio.ctx) {
+          pluck(cursor.row, audio.ctx.currentTime);
+        }
+        showStatus('Punched ' + M.COMB[cursor.row].name + ' at column ' + (cursor.col + 1) + '.');
+      }
+      markEdited();
+      saveToStorage();
+    } else {
+      handled = false;
+    }
+    if (handled) {
+      event.preventDefault();
+      cursor.visible = true;
+      keepCursorInView();
+    }
+  });
+
+  /** Scroll the tape if the keyboard cursor has moved off screen. */
+  function keepCursorInView() {
+    const L = layoutInfo;
+    const x = columnX(cursor.col);
+    if (x < L.combX) {
+      setPosition(cursor.col);
+    } else if (x > L.width - L.colWidth) {
+      setPosition(state.position + (x - (L.width - L.colWidth)) / L.colWidth + 1);
+    }
+  }
+
+  /* =========================================================
+   * The strip map
+   * ========================================================= */
+
+  const overviewDrag = { active: false };
+
+  function seekFromOverview(event) {
+    const box = overviewCanvas.getBoundingClientRect();
+    const fraction = (event.clientX - box.left) / box.width;
+    setPosition(fraction * overviewSpan());
+  }
+
+  overviewCanvas.addEventListener('pointerdown', function (event) {
+    event.preventDefault();
+    overviewDrag.active = true;
+    overviewCanvas.setPointerCapture(event.pointerId);
+    seekFromOverview(event);
+  });
+  overviewCanvas.addEventListener('pointermove', function (event) {
+    if (overviewDrag.active) {
+      seekFromOverview(event);
+    }
+  });
+  overviewCanvas.addEventListener('pointerup', function () {
+    overviewDrag.active = false;
+    saveToStorage();
+  });
+  overviewCanvas.addEventListener('pointercancel', function () {
+    overviewDrag.active = false;
+  });
+  overviewCanvas.addEventListener('keydown', function (event) {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      setPosition(state.position + state.barLength);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      setPosition(state.position - state.barLength);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setPosition(LEAD_IN);
+    }
+  });
+
+  /* =========================================================
+   * Loading tapes
+   * ========================================================= */
+
+  function loadTape(tape, info) {
+    stopPlaying();
+    state.tape = tape;
+    state.title = info.title;
+    state.credit = info.credit || '';
+    state.barLength = info.barLength || 8;
+    state.edited = false;
+    state.position = LEAD_IN;
+    if (info.tempo) {
+      setTempo(info.tempo);
+    }
+    updateNowLine();
+    shareRow.hidden = true;
+    saveToStorage();
+  }
+
+  function loadTune(tune) {
+    try {
+      loadTape(M.tapeFromTune(tune), tune);
+      showStatus('');
+    } catch (error) {
+      showStatus('Could not load that tune: ' + error.message, true);
+    }
+  }
+
+  function markEdited() {
+    if (!state.edited) {
+      state.edited = true;
+      updateNowLine();
+    }
+  }
+
+  function updateNowLine() {
+    nowLine.textContent = '';
+    const strong = document.createElement('strong');
+    strong.textContent = state.title || 'Your tape';
+    nowLine.appendChild(strong);
+    const extra = [];
+    if (state.credit) {
+      extra.push(state.credit);
+    }
+    if (state.edited && state.title) {
+      extra.push('with your changes');
+    }
+    if (extra.length) {
+      const span = document.createElement('span');
+      span.className = 'credit';
+      span.textContent = ' · ' + extra.join(' · ');
+      nowLine.appendChild(span);
+    }
+  }
+
+  function showStatus(message, isError) {
+    statusLine.textContent = message;
+    statusLine.classList.toggle('is-error', Boolean(isError));
+  }
+
+  // One button per built-in tune.
+  M.TUNES.forEach(function (tune) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-secondary';
+    button.textContent = tune.title;
+    button.addEventListener('click', function () {
+      loadTune(tune);
+    });
+    tuneButtons.appendChild(button);
+  });
+
+  composeButton.addEventListener('click', function () {
+    const seed = 1 + Math.floor(Math.random() * 99999);
+    loadTune(M.compose(seed));
+  });
+
+  blankButton.addEventListener('click', function () {
+    loadTape(M.blankTape(BLANK_LENGTH), { title: 'Blank tape', credit: 'Punch your own tune', barLength: 8 });
+    showStatus('');
+  });
+
+  /* =========================================================
+   * Sharing and saving
+   * ========================================================= */
+
+  function trimmedTape() {
+    let last = state.tape.length - 1;
+    while (last >= 0 && state.tape[last].length === 0) {
+      last--;
+    }
+    return state.tape.slice(0, last + 1);
+  }
+
+  function buildShareLink() {
+    const params = new URLSearchParams();
+    params.set('t', M.encodeTape(trimmedTape()));
+    params.set('bpm', String(state.tempo));
+    params.set('bar', String(state.barLength));
+    if (state.title) {
+      params.set('name', state.edited ? state.title + ' (remix)' : state.title);
+    }
+    const base = window.location.href.split('#')[0];
+    return base + '#' + params.toString();
+  }
+
+  shareButton.addEventListener('click', function () {
+    if (trimmedTape().length === 0) {
+      showStatus('Punch a few holes first. There is nothing on this tape to share.', true);
+      return;
+    }
+    const link = buildShareLink();
+    shareUrl.value = link;
+    shareRow.hidden = false;
+    let copied = false;
+    const done = function () {
+      showStatus(copied ? 'Link copied. Anyone who opens it gets this tape.' :
+        'Copy the link above to share this tape.');
+      if (!copied) {
+        shareUrl.focus();
+        shareUrl.select();
+      }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(function () {
+        copied = true;
+        done();
+      }, done);
+    } else {
+      done();
+    }
+  });
+
+  function readHash() {
+    const hash = window.location.hash.replace(/^#/, '');
+    if (!hash) {
+      return false;
+    }
+    try {
+      const params = new URLSearchParams(hash);
+      if (!params.has('t')) {
+        return false;
+      }
+      const tape = M.decodeTape(params.get('t'));
+      const bpm = Number(params.get('bpm'));
+      const bar = Number(params.get('bar'));
+      loadTape(tape, {
+        title: (params.get('name') || 'Shared tape').slice(0, 80),
+        credit: 'From a shared link',
+        tempo: bpm >= 60 && bpm <= 200 ? Math.round(bpm) : 120,
+        barLength: bar === 6 || bar === 12 ? bar : 8
+      });
+      return true;
+    } catch (error) {
+      showStatus('The tape in that link could not be read: ' + error.message, true);
+      return false;
+    }
+  }
+
+  function saveToStorage() {
+    try {
+      const saved = {
+        t: M.encodeTape(trimmedTape()),
+        title: state.title,
+        credit: state.credit,
+        bar: state.barLength,
+        bpm: state.tempo,
+        edited: state.edited,
+        loop: state.loop
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch (error) {
+      // Storage can be unavailable (private windows, previews). The page works without it.
+    }
+  }
+
+  function readStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        return false;
+      }
+      const saved = JSON.parse(raw);
+      const tape = saved.t ? M.decodeTape(saved.t) : [];
+      while (tape.length < BLANK_LENGTH) {
+        tape.push([]);
+      }
+      loadTape(tape, {
+        title: saved.title || '',
+        credit: saved.credit || '',
+        tempo: saved.bpm >= 60 && saved.bpm <= 200 ? saved.bpm : 120,
+        barLength: saved.bar === 6 || saved.bar === 12 ? saved.bar : 8
+      });
+      state.edited = Boolean(saved.edited);
+      state.loop = Boolean(saved.loop);
+      loopBox.checked = state.loop;
+      updateNowLine();
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /* =========================================================
+   * Transport controls
+   * ========================================================= */
+
+  playButton.addEventListener('click', function () {
+    if (state.playing) {
+      stopPlaying();
+    } else {
+      startPlaying();
+    }
+  });
+
+  rewindButton.addEventListener('click', function () {
+    setPosition(LEAD_IN);
+    saveToStorage();
+  });
+
+  loopBox.addEventListener('change', function () {
+    state.loop = loopBox.checked;
+    saveToStorage();
+  });
+
+  tempoInput.addEventListener('input', function () {
+    setTempo(Number(tempoInput.value));
+  });
+  tempoInput.addEventListener('change', saveToStorage);
+
+  // Space plays and stops, unless you are typing or on a control that uses Space.
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== ' ' || event.repeat) {
+      return;
+    }
+    const target = event.target;
+    const tag = target.tagName;
+    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target === crankSvg) {
+      return;
+    }
+    event.preventDefault();
+    if (state.playing) {
+      stopPlaying();
+    } else {
+      startPlaying();
+    }
+  });
+
+  window.addEventListener('resize', layout);
+  window.addEventListener('hashchange', readHash);
+
+  /* =========================================================
+   * Start
+   * ========================================================= */
+
+  layout();
+  if (!readHash() && !readStorage()) {
+    loadTune(M.TUNES[0]);
+  }
+  updatePlayButton();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
