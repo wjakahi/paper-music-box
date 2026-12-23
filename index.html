@@ -1479,6 +1479,23 @@ kbd {
     return state.tape.slice(0, last + 1);
   }
 
+  /*
+   * Where shared links point. On GitHub Pages or a local copy, that is
+   * this page. Anywhere else (for example inside an embedded preview,
+   * whose address other people cannot open), it is the public copy.
+   */
+  const PUBLIC_PAGE = 'https://wjakahi.github.io/paper-music-box/';
+
+  function shareBase() {
+    const here = window.location;
+    const isLocal = here.protocol === 'file:' || here.hostname === 'localhost' || here.hostname === '127.0.0.1';
+    const isPages = here.hostname.endsWith('github.io');
+    if (isLocal || isPages) {
+      return here.href.split('#')[0];
+    }
+    return PUBLIC_PAGE;
+  }
+
   function buildShareLink() {
     const params = new URLSearchParams();
     params.set('t', M.encodeTape(trimmedTape()));
@@ -1487,7 +1504,7 @@ kbd {
     if (state.title) {
       params.set('name', state.edited ? state.title + ' (remix)' : state.title);
     }
-    const base = window.location.href.split('#')[0];
+    const base = shareBase();
     return base + '#' + params.toString();
   }
 
